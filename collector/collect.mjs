@@ -264,7 +264,8 @@ async function candleScan() {
   for (const [k, t] of due) {
     const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${GT_OF[t.c]}/pools/${t.pair}/ohlcv/minute?aggregate=1&limit=1000&currency=usd&token=base`, { tries: 1 });
     await sleep(2300);
-    t.oc = (t.oc || 0) + 1;
+    if (!j && (t.ocf = (t.ocf || 0) + 1) < 3) continue; // rate-limited: retry next run
+    t.oc = (t.oc || 0) + 1; t.ocf = 0;
     const list = j?.data?.attributes?.ohlcv_list; if (!Array.isArray(list) || !list.length) continue;
     const old = rd(cfile(k), []);
     const m = new Map(old.map(c => [c[0], c]));
@@ -310,7 +311,8 @@ async function walletScan() {
   for (const [k, t] of due) {
     const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${GT_OF[t.c]}/pools/${t.pair}/trades`, { tries: 1 });
     await sleep(2300);
-    t.wc = (t.wc || 0) + 1;
+    if (!j && (t.wcf = (t.wcf || 0) + 1) < 3) continue; // rate-limited: retry next run
+    t.wc = (t.wc || 0) + 1; t.wcf = 0;
     const trades = (j?.data || []).map(d => d.attributes || {}).filter(a => a.tx_from_address)
       .sort((a, b) => String(a.block_timestamp).localeCompare(String(b.block_timestamp)));
     if (!trades.length) continue;
