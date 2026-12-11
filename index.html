@@ -71,7 +71,7 @@ nav a:hover{border-color:var(--line)}
   <div class="rwrap"><svg id="radar" viewBox="0 0 600 600" role="img" aria-label="רדאר של כל המטבעות במעקב"></svg><div class="tip" id="tip"></div></div>
   <div>
     <h1 class="hl" id="headline">כל ממקוין חדש, <em>על רדאר אחד</em></h1>
-    <p class="sub" id="sub">סורק את Solana, Base ו-Ethereum כל 15 דקות. כל נקודה היא מטבע במעקב. מרכז הרדאר זה רגע הגילוי, והטבעות החיצוניות זה שעה, 6 שעות, יום, שבוע ו-30 יום אחרי.</p>
+    <p class="sub" id="sub">סורק את Solana, Base ו-Ethereum כל 5 דקות. כל נקודה היא מטבע במעקב. מרכז הרדאר זה רגע הגילוי, והטבעות החיצוניות זה שעה, 6 שעות, יום, שבוע ו-30 יום אחרי.</p>
     <div class="kpis" id="kpis"></div>
     <div class="legend"><span><i style="background:var(--g)"></i>עלה מאז הגילוי</span><span><i style="background:var(--red)"></i>ירד</span><span><i style="border:2px solid var(--amb)"></i>דגל סכנה</span><span><i style="background:#3a4a42"></i>ראג או מת</span><span>גודל = נזילות</span></div>
   </div>
@@ -215,11 +215,12 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
 
     <style>.about{max-width:70ch}.about h2{font-size:22px;margin:22px 0 6px}.about li{margin:5px 0}</style>
     <section id="v-about" class="about" hidden>
-      <h2>מה קורה כל 15 דקות</h2>
+      <h2>מה קורה כל 5 דקות</h2>
       <ol>
         <li><b>גילוי:</b> המטבעות הכי חדשים והטרנדיים ב-GeckoTerminal, ופרופילים ומטבעות שקנו קידום ב-DexScreener.</li>
         <li><b>סינון:</b> נכנסים למעקב רק מטבעות עם נזילות של לפחות $3,000, שה-pair שלהם צעיר מ-72 שעות.</li>
         <li><b>תמונת מצב:</b> מחיר, נזילות, שווי, נפח ועסקאות קנייה ומכירה. ב-24 השעות הראשונות כל סריקה, ואחר כך פעם בשעה, עד 30 יום.</li>
+        <li><b>נרות של דקה:</b> הסורק מוריד את כל נרות הדקה של המטבע מ-GeckoTerminal, מההשקה ועד 25 שעות אחרי הגילוי. ככה שום פאמפ או דאמפ בין סריקות לא מתפספס, והתוצאות (פי 2, שיא, נפילה) מחושבות לפי הדקה.</li>
         <li><b>בדיקת בטיחות:</b> RugCheck ל-Solana ו-GoPlus ל-Base ול-Ethereum: הרשאות הנפקה, הקפאה, honeypot, מיסים, ריכוז אצל המחזיקים ונזילות נעולה.</li>
         <li><b>למידה:</b> כשמטבע משלים 24 שעות, בודקים אם הגיע לפי 2 מהמחיר בגילוי. משווים את המדדים מרגע הגילוי בין מי שהצליח למי שלא.</li>
       </ol>
@@ -408,7 +409,7 @@ function filtered(arr, alive) {
 function renderList() {
   if (!S) return;
   const r = filtered(S.tokens, st.alive);
-  $('count').textContent = `${r.length} מטבעות מתאימים לסינון · מתעדכן כל 15 דקות בערך · לחיצה על שורה פותחת את המטבע`;
+  $('count').textContent = `${r.length} מטבעות מתאימים לסינון · מתעדכן כל 5 דקות בערך · לחיצה על שורה פותחת את המטבע`;
   $('tbl').innerHTML = table(r.slice(0, shown)); $('more').hidden = r.length <= shown;
 }
 function renderHistory() {
@@ -483,29 +484,32 @@ function renderPatterns() {
 
 // ---------- token sheet ----------
 let cro = null;
-function chart(rows, t) {
+function chart(rows, t, cs) {
   const svg = $('chart'), bs = $('bschart');
   const draw = () => {
     const W = svg.clientWidth || 600, H = 240, P = 34;
-    if (rows.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#7c9c8c" font-size="14" font-family="Rubik">הגרף יתמלא אחרי עוד סריקה</text>`; bs.innerHTML = ''; return; }
-    const t0 = rows[0][0], t1 = rows[rows.length - 1][0];
-    const pr = rows.filter(r => r[1] > 0), ps = pr.map(r => r[1]);
+    const pr = cs && cs.length > 2 ? cs.map(c => [c[0], c[4]]) : rows.filter(r => r[1] > 0).map(r => [r[0], r[1]]);
+    if (pr.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#7c9c8c" font-size="14" font-family="Rubik">הגרף יתמלא אחרי עוד סריקה</text>`; bs.innerHTML = ''; return; }
+    const t0 = Math.min(pr[0][0], rows[0]?.[0] ?? Infinity), t1 = Math.max(pr[pr.length - 1][0], rows[rows.length - 1]?.[0] ?? 0);
+    const ps = pr.map(r => r[1]);
     const pmin = Math.min(...ps, t.f0.price || Infinity), pmax = Math.max(...ps, t.f0.price || 0), lmax = Math.max(...rows.map(r => r[2]), 1);
     const X = tt => P + (W - 2 * P) * ((tt - t0) / Math.max(1, t1 - t0));
     const Yp = v => H - P - (H - 2 * P) * (pmax > pmin ? (Math.log(v) - Math.log(pmin)) / (Math.log(pmax) - Math.log(pmin)) : .5);
     const Yl = v => H - P - (H - 2 * P) * (v / lmax);
     const line = pr.map((r, j) => (j ? 'L' : 'M') + X(r[0]).toFixed(1) + ' ' + Yp(r[1]).toFixed(1)).join('');
     const area = line + `L${X(pr[pr.length - 1][0]).toFixed(1)} ${H - P}L${X(pr[0][0]).toFixed(1)} ${H - P}Z`;
+    const xs0 = t.seen >= t0 && t.seen <= t1 ? X(t.seen) : null;
     const lq = rows.map((r, j) => (j ? 'L' : 'M') + X(r[0]).toFixed(1) + ' ' + Yl(r[2]).toFixed(1)).join('');
     const y0 = t.f0.price ? Yp(t.f0.price) : null, col = t.x >= 1 ? '#26e38f' : '#ff5b52';
     const fmt = s => new Date(s * 1000).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
     svg.innerHTML = `<defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+      ${xs0 != null ? `<line x1="${xs0.toFixed(1)}" x2="${xs0.toFixed(1)}" y1="26" y2="${H - P}" stroke="#ffb547" stroke-dasharray="3 3"/><text x="${(xs0 + 4).toFixed(1)}" y="38" font-size="11" fill="#ffb547" font-family="Rubik">גילוי</text>` : ''}
       <path d="${area}" fill="url(#ar)"/><path d="${lq}" fill="none" stroke="#4c8dff" stroke-width="1.5" opacity=".7"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.4"/>
       ${y0 != null ? `<line x1="${P}" x2="${W - P}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="#7c9c8c" stroke-dasharray="4 4"/><text x="${W - P}" y="${(y0 - 6).toFixed(1)}" font-size="12" fill="#7c9c8c" text-anchor="end" font-family="Rubik">מחיר בגילוי</text>` : ''}
-      <text x="${P}" y="20" font-size="12" fill="${col}" font-family="Rubik">מחיר (לוגריתמי)</text><text x="${W - P}" y="20" font-size="12" fill="#4c8dff" text-anchor="end" font-family="Rubik">נזילות</text>
+      <text x="${P}" y="20" font-size="12" fill="${col}" font-family="Rubik">${cs && cs.length > 2 ? 'מחיר, נר כל דקה' : 'מחיר'} (לוגריתמי)</text><text x="${W - P}" y="20" font-size="12" fill="#4c8dff" text-anchor="end" font-family="Rubik">נזילות</text>
       <text x="${P}" y="${H - 10}" font-size="11" fill="#7c9c8c">${fmt(t0)}</text><text x="${W - P}" y="${H - 10}" font-size="11" fill="#7c9c8c" text-anchor="end">${fmt(t1)}</text>`;
     const BW = bs.clientWidth || 600, mx = Math.max(1, ...rows.map(r => Math.max(r[8], r[9])));
-    const w = Math.max(1, (BW - 2 * P) / rows.length - 1);
+    const w = Math.min(10, Math.max(1, (BW - 2 * P) / Math.max(rows.length, 30) - 1));
     bs.innerHTML = rows.map(r => { const x = (X(r[0]) - w / 2).toFixed(1), hb = 34 * r[8] / mx, hs = 34 * r[9] / mx; return `<rect x="${x}" y="${(44 - hb).toFixed(1)}" width="${w.toFixed(1)}" height="${hb.toFixed(1)}" fill="#26e38f" opacity=".85"/><rect x="${x}" y="46" width="${w.toFixed(1)}" height="${hs.toFixed(1)}" fill="#ff5b52" opacity=".85"/>`; }).join('') +
       `<text x="${W - P}" y="12" font-size="11" fill="#26e38f" text-anchor="end" font-family="Rubik">קניות בשעה</text><text x="${W - P}" y="88" font-size="11" fill="#ff5b52" text-anchor="end" font-family="Rubik">מכירות בשעה</text>`;
   };
@@ -529,7 +533,10 @@ async function open(k) {
       <div class="cell"><b class="n">${xx(t.out.x1h)}</b><span>שיא בשעה הראשונה</span></div>
       <div class="cell"><b class="n">${xx(t.out.x24h)}</b><span>שיא ב-24 שעות</span></div>
       <div class="cell"><b class="n">${t.sc != null ? xx(t.sc) : '–'}</b><span>ציון דפוס</span></div>
+      ${t.pre?.x ? `<div class="cell"><b class="n">${xx(t.pre.x)}</b><span>עלה מההשקה עד הגילוי</span></div>` : ''}
+      ${t.low1h != null ? `<div class="cell"><b class="n ${t.low1h < .5 ? 'dn' : ''}">${xx(t.low1h)}</b><span>הכי נמוך בשעה הראשונה</span></div>` : ''}
     </div>
+    ${t.pair ? `<div style="position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);margin-bottom:10px;height:min(60vh,460px)"><iframe title="DexScreener live chart" src="https://dexscreener.com/${esc(t.c)}/${esc(t.pair)}?embed=1&loadChartSettings=0&trades=0&tabs=0&info=0&chartLeftToolbar=0&chartTheme=dark&theme=dark&chartStyle=1&chartType=marketCap&interval=1" style="width:100%;height:100%;border:0" loading="lazy"></iframe></div><p class="note">גרף חי מ-DexScreener, נר כל דקה. למטה: המעקב של הסורק מרגע הגילוי.</p>` : ''}
     <svg class="ch" id="chart" role="img" aria-label="גרף מחיר ונזילות"><text x="50%" y="50%" text-anchor="middle" fill="#7c9c8c" font-size="14">טוען גרף…</text></svg>
     <svg class="bs" id="bschart" role="img" aria-label="קניות ומכירות לאורך זמן"></svg>
     <h3>בגילוי מול עכשיו</h3>
@@ -556,7 +563,9 @@ async function open(k) {
     <p class="addr">${esc(t.a)}</p><button class="copy" id="cp">העתק כתובת</button>`;
   $('cp').onclick = () => navigator.clipboard.writeText(t.a).then(() => { $('cp').textContent = 'הועתק ✓'; }).catch(() => {});
   $('dlg').showModal();
-  try { chart(await load('series/' + t.k.replace(':', '_') + '.json'), t); }
+  const kk = t.k.replace(':', '_');
+  const [ser, cs] = await Promise.all([load('series/' + kk + '.json').catch(() => []), load('candles/' + kk + '.json').catch(() => null)]);
+  try { if (!ser.length && !cs) throw 0; chart(ser, t, cs); }
   catch { $('chart').innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="#7c9c8c" font-size="14">אין עדיין היסטוריה למטבע הזה</text>'; }
 }
 
@@ -593,7 +602,7 @@ addEventListener('hashchange', route);
 
 async function refresh() {
   try { S = await load('summary.json'); W = null; kpis(); tape(); route(); }
-  catch { $('upd').textContent = 'אין עדיין נתונים'; $('tbl').innerHTML = '<p class="empty">הסורק עוד לא רץ בפעם הראשונה. הנתונים יופיעו כאן תוך כ-15 דקות.</p>'; route(); }
+  catch { $('upd').textContent = 'אין עדיין נתונים'; $('tbl').innerHTML = '<p class="empty">הסורק עוד לא רץ בפעם הראשונה. הנתונים יופיעו כאן תוך כמה דקות.</p>'; route(); }
 }
 refresh(); setInterval(refresh, 3 * 60e3);
 }

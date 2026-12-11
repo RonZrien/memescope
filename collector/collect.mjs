@@ -31,7 +31,8 @@ const CFG = {
   deadHours: 6,          // ...for this long
   fastHours: 24,         // snapshot every run while younger than this, else hourly
   riskChecksPerRun: 45,
-  walletChecksPerRun: 35, // GeckoTerminal trade lookups per run (30 calls/min shared)
+  candleChecksPerRun: 15, // minute-candle downloads per run
+  walletChecksPerRun: 20, // GeckoTerminal trade lookups per run (30 calls/min shared)
   earlyBuyers: 30,        // earliest distinct buyers kept per token
   smartMinResolved: 3,    // a wallet needs this many finished (24h) tokens to be judged
   smartMinWinRate: 0.5,   // ...and at least this share of them hit 2x
@@ -95,7 +96,7 @@ async function discover() {
 
   // GeckoTerminal: newest pools + trending pools per chain (≈30 calls/min limit)
   for (const c of CHAINS) {
-    for (const [kind, pages] of [['new_pools', 3], ['trending_pools', 1]]) {
+    for (const [kind, pages] of [['new_pools', 2], ['trending_pools', 1]]) {
       for (let pg = 1; pg <= pages; pg++) {
         const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${c.gt}/${kind}?page=${pg}`);
         await sleep(2200);
@@ -251,6 +252,50 @@ async function riskChecks() {
   return n;
 }
 
+// ---------- 4a. minute candles: the full price path, not just our snapshots ----------
+const C_AT = [600, 3 * 3600, 16 * 3600, 25 * 3600]; // download after 10m, 3h, 16h, 25h (1000 candles = 16.6h each)
+const cfile = k => 'candles/' + k.replace(':', '_') + '.json';
+async function candleScan() {
+  const due = Object.entries(tokens)
+    .filter(([, t]) => t.pair && t.st !== 'done' && (t.oc || 0) < C_AT.length && T - t.seen >= C_AT[t.oc || 0])
+    .sort((a, b) => (a[1].oc || 0) - (b[1].oc || 0) || a[1].seen - b[1].seen)
+    .slice(0, CFG.candleChecksPerRun);
+  let n = 0;
+  for (const [k, t] of due) {
+    const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${GT_OF[t.c]}/pools/${t.pair}/ohlcv/minute?aggregate=1&limit=1000&currency=usd&token=base`, { tries: 1 });
+    await sleep(2300);
+    t.oc = (t.oc || 0) + 1;
+    const list = j?.data?.attributes?.ohlcv_list; if (!Array.isArray(list) || !list.length) continue;
+    const old = rd(cfile(k), []);
+    const m = new Map(old.map(c => [c[0], c]));
+    for (const c of list) m.set(c[0], [c[0], sig(num(c[1])), sig(num(c[2])), sig(num(c[3])), sig(num(c[4])), Math.round(num(c[5]))]);
+    const cs = [...m.values()].sort((a, b) => a[0] - b[0]).filter(c => c[0] <= t.seen + 25 * 3600);
+    wr(cfile(k), cs);
+    applyCandles(t, cs);
+    n++;
+  }
+  return n;
+}
+// exact outcomes from 1-minute closes (snapshots every few minutes miss fast pumps and dumps)
+function applyCandles(t, cs) {
+  const p0 = t.f0.price; if (!p0 || !cs.length) return;
+  const before = cs.filter(c => c[0] < t.seen), after = cs.filter(c => c[0] >= t.seen - 60);
+  if (before.length) {
+    const first = before[0][1] || before[0][4], hi = Math.max(...before.map(c => c[4]));
+    t.pre = { x: first ? Math.round(100 * p0 / first) / 100 : null, peak: first ? Math.round(100 * hi / first) / 100 : null, min: before.length };
+  }
+  let peak = t.peak.x, peakT = t.peak.t, low = Infinity;
+  for (const c of after) {
+    const x = c[4] / p0, hrs = (c[0] - t.seen) / 3600;
+    for (const [w, h] of [['x1h', 1], ['x6h', 6], ['x24h', 24], ['x7d', 168]]) if (hrs <= h && x > t.out[w]) t.out[w] = x;
+    if (x > peak) { peak = x; peakT = c[0]; }
+    if (hrs <= 1) low = Math.min(low, x);
+  }
+  t.peak = { x: peak, t: peakT };
+  if (low < Infinity) t.out.low1h = Math.round(low * 100) / 100; // worst drop in the first hour
+  t.cdl = cs.length;
+}
+
 // ---------- 4b. wallets: who buys each token ----------
 const wallets = rd('wallets.json', {}); // "chain:addr" -> { b: [tokenKeys], n, f, l, v }
 const GT_OF = Object.fromEntries(CHAINS.map(c => [c.ds, c.gt]));
@@ -385,6 +430,7 @@ const FEATURES = [
   ['vl', 'נפח ביחס לנזילות', t => t.f0.liq ? t.f0.v1 / t.f0.liq : null, 'num'],
   ['age', 'גיל המטבע בגילוי (דקות)', t => t.f0.ageMin, 'num'],
   ['pc1', 'שינוי מחיר בשעה לפני הגילוי (%)', t => t.f0.pc1, 'num'],
+  ['pre', 'כמה עלה מההשקה עד הגילוי (×)', t => t.pre?.x ?? null, 'num'],
   ['risk', 'ציון סיכון (גבוה = מסוכן)', t => t.risk ? t.risk.score : null, 'num'],
   ['tw', 'יש טוויטר', t => t.soc?.tw ? 1 : 0, 'bool'],
   ['tg', 'יש טלגרם', t => t.soc?.tg ? 1 : 0, 'bool'],
@@ -466,7 +512,7 @@ const r2 = v => Math.round(v * 100) / 100;
 function row(k, t, model) {
   const l = t.last || [t.seen, t.f0.price, t.f0.liq, t.f0.mc, t.f0.v5, t.f0.v1, 0, 0, t.f0.b1, t.f0.s1];
   const o = {
-    k, c: t.c, a: t.a, n: t.n, s: t.s, dex: t.dex, seen: t.seen, born: t.born, st: t.st, src: t.src,
+    k, c: t.c, a: t.a, n: t.n, s: t.s, dex: t.dex, pair: t.pair, pre: t.pre || null, low1h: t.out.low1h ?? null, cdl: t.cdl || 0, seen: t.seen, born: t.born, st: t.st, src: t.src,
     price: sig(l[1]), liq: l[2], mc: l[3], v5: l[4], v1: l[5], b5: l[6], s5: l[7], b1: l[8], s1: l[9], lt: l[0],
     x: r2(t.f0.price ? l[1] / t.f0.price : 1), peak: r2(t.peak.x), peakT: t.peak.t,
     out: { x1h: r2(t.out.x1h), x6h: r2(t.out.x6h), x24h: r2(t.out.x24h), x7d: r2(t.out.x7d) },
@@ -494,7 +540,7 @@ function prune() {
   const keys = Object.keys(tokens);
   if (keys.length <= CFG.maxTracked) return 0;
   const drop = keys.filter(k => tokens[k].st !== 'live').sort((a, b) => tokens[a].seen - tokens[b].seen).slice(0, keys.length - CFG.maxTracked);
-  for (const k of drop) { delete tokens[k]; try { fs.unlinkSync(path.join(DATA, fileOf(k))); } catch {} }
+  for (const k of drop) { delete tokens[k]; for (const f of [fileOf(k), cfile(k)]) { try { fs.unlinkSync(path.join(DATA, f)); } catch {} } }
   return drop.length;
 }
 
@@ -506,6 +552,7 @@ const snaps = await track();
 const checked = await riskChecks();
 const wscan = await walletScan();
 const xscan = await xScan();
+const cscan = await candleScan();
 const pruned = prune();
 const wpruned = pruneWallets();
 state.runs++; state.last = T;
@@ -513,6 +560,6 @@ const model = learn();
 wr('state.json', state);
 wr('wallets.json', wallets);
 wr('summary.json', summarize(model));
-const runlog = rd('runs.json', []); runlog.push({ t: T, found: found.size, added, snaps, checked, wscan, xscan, wpruned, pruned, calls, fails, ms: Date.now() - t0 });
+const runlog = rd('runs.json', []); runlog.push({ t: T, found: found.size, added, snaps, checked, wscan, xscan, cscan, wpruned, pruned, calls, fails, ms: Date.now() - t0 });
 wr('runs.json', runlog.slice(-3000));
-log(`found ${found.size} new candidates, admitted ${added}, snapshots ${snaps}, risk checks ${checked}, wallet scans ${wscan}, X scans ${xscan}${XKEY ? '' : ' (no TWITTERAPI_KEY)'}, wallets ${Object.keys(wallets).length}, pruned ${pruned}, api calls ${calls} (${fails} failed), ${Date.now() - t0}ms`);
+log(`found ${found.size} new candidates, admitted ${added}, snapshots ${snaps}, risk checks ${checked}, wallet scans ${wscan}, candle downloads ${cscan}, X scans ${xscan}${XKEY ? '' : ' (no TWITTERAPI_KEY)'}, wallets ${Object.keys(wallets).length}, pruned ${pruned}, api calls ${calls} (${fails} failed), ${Date.now() - t0}ms`);

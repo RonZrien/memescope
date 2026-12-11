@@ -63,7 +63,8 @@ function trades(t) {
 
 globalThis.fetch = async (url) => {
   const u = new URL(url); const p = u.pathname; let body;
-  if (p.endsWith('/trades')) { const t = findPair(p.split('/')[6]); body = t ? trades(t) : { data: [] }; }
+  if (p.includes('/ohlcv/')) { const t = findPair(p.split('/')[6]); const list = []; if (t) { let px = t.price; for (let i = 0; i < 1000; i++) { const ts = Math.floor(now / 1000 / 60) * 60 - i * 60; if (ts * 1000 < t.born) break; const o = px * Math.exp((rnd() - .5) * .04); list.push([ts, o, Math.max(o, px) * 1.01, Math.min(o, px) * .99, px, 500]); px = o; } } body = { data: { attributes: { ohlcv_list: list } } }; }
+  else if (p.endsWith('/trades')) { const t = findPair(p.split('/')[6]); body = t ? trades(t) : { data: [] }; }
   else if (p.startsWith('/tokens/v1/')) body = p.split('/')[4].split(',').map(find).filter(Boolean).map(pair);
   else if (p.includes('token-profiles')) body = market.slice(-8).map(t => ({ chainId: t.c, tokenAddress: t.a }));
   else if (p.includes('token-boosts')) body = market.filter((_, i) => i % 9 === 0).slice(-5).map(t => ({ chainId: t.c, tokenAddress: t.a, totalAmount: 500 }));

@@ -2,7 +2,7 @@ name: collect
 
 on:
   schedule:
-    - cron: '*/15 * * * *'   # GitHub may delay scheduled runs by a few minutes
+    - cron: '*/5 * * * *'   # GitHub's minimum; scheduled runs are often delayed a few minutes
   workflow_dispatch: {}
 
 permissions:
