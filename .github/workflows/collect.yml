@@ -1,0 +1,48 @@
+name: collect
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # GitHub may delay scheduled runs by a few minutes
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load existing data (data branch)
+        run: |
+          git fetch origin data --depth=1 || true
+          mkdir -p data-out
+          if git rev-parse --verify -q origin/data >/dev/null; then
+            git --work-tree=data-out checkout origin/data -- .
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Collect
+        run: node collector/collect.mjs
+        env:
+          DATA_DIR: data-out
+
+      - name: Save data (single commit, no history, keeps the repo small)
+        run: |
+          cd data-out
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
+          git init -q -b data
+          git config user.name "memescope-bot"
+          git config user.email "memescope-bot@users.noreply.github.com"
+          git add -A
+          git commit -q -m "data $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data:data

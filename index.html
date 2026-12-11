@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memescope</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#08110c);--ink:light-dark(#0b0b10,#e9f3ed);--mute:light-dark(#5d6670,#8fa39a);--line:light-dark(#e6e9ec,#1d2a23);--card:light-dark(#fff,#0d1a13);--g:#00a862;--mist:light-dark(#eafaf2,#0f2419);--red:light-dark(#d13a2f,#ff6b5e);--amb:light-dark(#b26b00,#f0a840)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+.n{font-family:'Space Grotesk',Rubik,sans-serif;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.w{max-width:1240px;margin:0 auto;padding:0 16px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+.up{color:var(--g)}.dn{color:var(--red)}.mute{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--g);color:#fff}
+header .w{padding-top:18px;padding-bottom:20px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font:700 20px 'Space Grotesk',sans-serif;letter-spacing:-.01em}
+.upd{font-size:14px;opacity:.9}
+h1{font-size:clamp(28px,6vw,46px);line-height:1.08;margin:14px 0 18px;font-weight:700;max-width:22ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:rgba(255,255,255,.3);border:1px solid rgba(255,255,255,.3);border-radius:12px;overflow:hidden}
+.kpi{background:var(--g);padding:12px 14px}
+.kpi b{display:block;font:700 26px/1.1 'Space Grotesk',sans-serif}
+.kpi span{font-size:13px;opacity:.92}
+@media(max-width:600px){.kpis{grid-template-columns:1fr 1fr}.kpi:last-child:nth-child(odd){grid-column:1/-1}}
+nav{display:flex;gap:4px;margin-top:18px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+nav a{flex:none;color:#fff;text-decoration:none;padding:10px 14px;border-radius:999px;font-weight:500;min-height:44px;display:inline-flex;align-items:center}
+nav a[aria-current]{background:#fff;color:#04502f}
+</style>
+<header>
+  <div class="w">
+    <div class="top"><div class="brand">memescope</div><div class="upd" id="upd">טוען נתונים…</div></div>
+    <h1 id="headline">סורק ממקוינס ב-Solana, Base ו-Ethereum, ועוקב אחרי כל מטבע 30 יום</h1>
+    <div class="kpis" id="kpis"></div>
+    <nav><a href="#live" id="nav-live">מטבעות</a><a href="#patterns" id="nav-patterns">דפוסים</a><a href="#history" id="nav-history">ארכיון</a><a href="#about" id="nav-about">איך זה עובד</a></nav>
+  </div>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar .w{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:10px;padding-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:44px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bar input,.bar select{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;min-height:44px}
+.bar input{flex:1 1 160px}
+:focus-visible{outline:3px solid var(--g);outline-offset:2px}
+</style>
+<div class="bar" id="bar">
+  <div class="w">
+    <input id="q" type="search" placeholder="חיפוש לפי שם, סימול או כתובת" aria-label="חיפוש">
+    <select id="sort" aria-label="מיון">
+      <option value="seen">החדשים ביותר</option>
+      <option value="sc">ציון דפוס</option>
+      <option value="x">עלייה מאז הגילוי</option>
+      <option value="peak">שיא מאז הגילוי</option>
+      <option value="v1">נפח בשעה</option>
+      <option value="liq">נזילות</option>
+      <option value="br">יחס קונים</option>
+    </select>
+    <span id="chains"></span>
+    <button class="chip" id="safe" aria-pressed="false">רק בלי דגלי סכנה</button>
+    <button class="chip" id="soc" aria-pressed="false">רק עם טוויטר</button>
+    <button class="chip" id="alive" aria-pressed="true">רק חיים</button>
+  </div>
+</div>
+
+<style>
+main .w{padding-top:16px;padding-bottom:40px}
+.list{display:grid;gap:10px}
+.tok{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:12px 14px;cursor:pointer;text-align:start;width:100%}
+.tok:hover{border-color:var(--g)}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:700 14px 'Space Grotesk';color:#fff;grid-row:span 2}
+.nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nm small{font-weight:400;color:var(--mute);margin-inline-start:6px}
+.big{font:700 20px 'Space Grotesk',sans-serif;text-align:end}
+.meta{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:14px;color:var(--mute);grid-column:2/4}
+.meta b{color:var(--ink);font-weight:500}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--mist);color:var(--ink);white-space:nowrap}
+.tag.bad{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.tag.warn{background:color-mix(in srgb,var(--amb) 18%,transparent);color:var(--amb)}
+.tag.good{background:var(--g);color:#fff}
+.br{display:inline-block;width:56px;height:6px;border-radius:3px;background:color-mix(in srgb,var(--red) 55%,transparent);vertical-align:middle;overflow:hidden}
+.br i{display:block;height:100%;background:var(--g)}
+.more{margin:16px auto 0;display:block}
+.empty{padding:40px 0;text-align:center;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:8px 0 14px}
+</style>
+<main>
+  <div class="w">
+    <section id="v-live"><p class="note" id="count"></p><div class="list" id="list"></div><button class="chip more" id="more" hidden>הצג עוד</button></section>
+    <section id="v-history" hidden><p class="note" id="hcount">הארכיון כולל מטבעות שמתו או סיימו 30 יום, ומטבעות מלפני יותר מ-72 שעות.</p><div class="list" id="hlist"></div><button class="chip more" id="hmore" hidden>הצג עוד</button></section>
+
+    <style>
+    .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+    .panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card)}
+    .panel h2{font-size:20px;line-height:1.2;margin:0 0 4px}
+    .panel h3{font-size:16px;margin:16px 0 6px}
+    .row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+    .row:first-of-type{border-top:0}
+    .hb{height:10px;border-radius:5px;background:var(--mist);position:relative;overflow:hidden}
+    .hb i{position:absolute;inset-block:0;inset-inline-start:0;background:var(--g);border-radius:5px}
+    .hb.lo i{background:var(--red)}
+    .lead{font-size:18px;margin:0 0 16px;max-width:70ch}
+    .prog{height:14px;border-radius:7px;background:var(--mist);overflow:hidden;margin:10px 0}
+    .prog i{display:block;height:100%;background:var(--g)}
+    </style>
+    <section id="v-patterns" hidden>
+      <p class="lead" id="plead"></p>
+      <div class="pgrid">
+        <div class="panel"><h2>מה בא לפני עלייה של פי 2</h2><p class="note">כל שורה היא קבוצה של מטבעות לפי מה שנמדד ברגע הגילוי. הפס מראה כמה מהם עלו פי 2 תוך 24 שעות, ביחס לממוצע.</p><div id="sig"></div></div>
+        <div class="panel"><h2>מה בא לפני כישלון</h2><p class="note">הקבוצות עם הסיכוי הנמוך ביותר.</p><div id="worst"></div></div>
+        <div class="panel"><h2>לפי רשת</h2><div id="chainstats"></div></div>
+        <div class="panel"><h2>כל המדדים</h2><select id="feat" aria-label="מדד" style="width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px"></select><div id="featrows" style="margin-top:10px"></div></div>
+      </div>
+    </section>
+
+    <style>
+    .about{max-width:70ch}
+    .about h2{font-size:22px;margin:22px 0 6px}
+    .about li{margin:4px 0}
+    </style>
+    <section id="v-about" class="about" hidden>
+      <h2>מה קורה כל 15 דקות</h2>
+      <ol>
+        <li><b>גילוי:</b> המטבעות הכי חדשים והטרנדיים ב-GeckoTerminal, ופרופילים ומטבעות שקנו קידום ב-DexScreener.</li>
+        <li><b>סינון:</b> נכנסים למעקב רק מטבעות עם נזילות של לפחות $3,000, שה-pair שלהם צעיר מ-72 שעות.</li>
+        <li><b>תמונת מצב:</b> מחיר, נזילות, שווי, נפח ועסקאות קנייה ומכירה. ב-24 השעות הראשונות כל ריצה, ואחר כך פעם בשעה, עד 30 יום.</li>
+        <li><b>בדיקת בטיחות:</b> RugCheck ל-Solana ו-GoPlus ל-Base ול-Ethereum: הרשאות הנפקה, הקפאה, honeypot, מיסים, ריכוז אצל המחזיקים ונזילות נעולה.</li>
+        <li><b>למידה:</b> כשמטבע משלים 24 שעות במעקב, בודקים אם הגיע לפי 2 מהמחיר בגילוי. משווים את המדדים מרגע הגילוי בין מי שהצליח למי שלא.</li>
+      </ol>
+      <h2>ציון דפוס</h2>
+      <p>לכל מטבע חי מחושב ציון לפי הקבוצות שהוא שייך אליהן בכל מדד. ×1.0 זה ממוצע, ×2 זה פי 2 מהממוצע. הציון מופיע רק אחרי שיש לפחות 100 מטבעות שהשלימו 24 שעות.</p>
+      <h2>מה הוא לא יודע</h2>
+      <ul>
+        <li>מי הקונים: אין מעקב אחרי "ארנקים חכמים". זה דורש API של בלוקצ'יין עם מפתח (Helius, Birdeye).</li>
+        <li>"ראג" מסומן כשהנזילות יורדת ביותר מ-80% בין שתי תמונות מצב.</li>
+        <li>דפוס מהעבר לא מבטיח את העתיד. זה כלי מחקר, לא המלצת השקעה.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<style>
+dialog{border:0;padding:0;width:min(720px,100%);max-height:92vh;border-radius:18px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dh{background:var(--g);color:#fff;padding:16px 18px;display:flex;justify-content:space-between;gap:12px;align-items:start}
+.dh h2{margin:0;font-size:24px;line-height:1.1}
+.dh .x{background:rgba(255,255,255,.2);border:0;color:#fff;border-radius:50%;width:44px;height:44px;cursor:pointer;font-size:20px;flex:none}
+.db{padding:16px 18px}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}
+.cell{background:var(--mist);border-radius:10px;padding:10px 12px}
+.cell b{display:block;font:700 19px 'Space Grotesk',sans-serif}
+.cell span{font-size:13px;color:var(--mute)}
+svg.ch{width:100%;height:220px;display:block;direction:ltr}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:start}
+.addr{font-size:12px;color:var(--mute);overflow-wrap:anywhere;direction:ltr;text-align:left}
+.links a{color:var(--g);font-weight:500;margin-inline-end:16px}
+</style>
+<dialog id="dlg"><div class="dh"><div><h2 id="dt"></h2><div id="ds" style="opacity:.92;font-size:14px"></div></div><button class="x" id="dx" aria-label="סגור">✕</button></div><div class="db" id="db"></div></dialog>
+
+<script>
+{
+const SRC = new URLSearchParams(location.search).get('src') || 'https://raw.githubusercontent.com/RonZrien/memescope/data/';
+const CH = { solana: { n: 'Solana', c: '#7b3fe4' }, base: { n: 'Base', c: '#0052ff' }, ethereum: { n: 'Ethereum', c: '#4a5568' } };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const usd = v => { v = +v || 0; const a = Math.abs(v); return '$' + (a >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v.toFixed(0)); };
+const price = v => { v = +v || 0; if (!v) return '$0'; if (v >= 1) return '$' + v.toFixed(3); const z = Math.floor(-Math.log10(v)); return '$' + v.toFixed(Math.min(z + 3, 14)); };
+const xx = v => '×' + (v >= 100 ? Math.round(v) : v >= 10 ? v.toFixed(1) : v.toFixed(2));
+const pct = v => Math.round(v * 100) + '%';
+const ago = s => { const m = Math.max(0, (Date.now() / 1000 - s) / 60); return m < 60 ? Math.round(m) + ' דק׳' : m < 1440 ? Math.round(m / 60) + ' שע׳' : Math.round(m / 1440) + ' ימים'; };
+const br = t => (t.b1 + t.s1) ? t.b1 / (t.b1 + t.s1) : null;
+const n = v => `<span class="n">${esc(v)}</span>`;
+
+let S = null, A = null, shown = 60, hshown = 60;
+const st = { q: '', sort: 'seen', chains: new Set(), safe: false, soc: false, alive: true };
+try { Object.assign(st, JSON.parse(localStorage.getItem('ms-f') || '{}')); st.chains = new Set(st.chains || []); } catch {}
+const save = () => { try { localStorage.setItem('ms-f', JSON.stringify({ ...st, chains: [...st.chains] })); } catch {} };
+
+async function load(f) { const r = await fetch(SRC + f + (SRC.startsWith('http') ? '?t=' + Math.floor(Date.now() / 120000) : '')); if (!r.ok) throw new Error(r.status); return r.json(); }
+
+function riskTag(t) {
+  if (!t.risk) return '<span class="tag">לא נבדק</span>';
+  if (t.risk.danger > 0) return `<span class="tag bad">סכנה: ${esc(t.risk.flags[0] || '')}</span>`;
+  if (t.risk.flags.length) return `<span class="tag warn">${n(t.risk.flags.length)} אזהרות</span>`;
+  return '<span class="tag">נקי</span>';
+}
+function card(t) {
+  const c = CH[t.c] || { n: t.c, c: '#666' }, b = br(t), chg = t.x;
+  const scTag = t.sc != null ? `<span class="tag ${t.sc >= 1.3 ? 'good' : t.sc < 0.8 ? 'bad' : ''}">ציון ${n(xx(t.sc))}</span>` : '';
+  const stTag = t.rug ? '<span class="tag bad">ראג</span>' : t.st === 'dead' ? '<span class="tag bad">מת</span>' : t.st === 'done' ? '<span class="tag">סיים 30 יום</span>' : '';
+  return `<button class="tok" data-k="${esc(t.k)}">
+    <span class="av" style="background:${c.c}">${esc((t.s || '?').slice(0, 3))}</span>
+    <span class="nm">${esc(t.s)}<small>${esc(t.n)}</small></span>
+    <span class="big n ${chg >= 1 ? 'up' : 'dn'}">${xx(chg)}</span>
+    <span class="meta">
+      <span>${esc(c.n)} · לפני ${ago(t.seen)}</span>
+      <span>נזילות <b>${n(usd(t.liq))}</b></span><span>שווי <b>${n(usd(t.mc))}</b></span><span>נפח/שעה <b>${n(usd(t.v1))}</b></span>
+      <span>שיא <b>${n(xx(t.peak))}</b></span>
+      ${b != null ? `<span title="יחס קונים בשעה האחרונה">קונים <span class="br"><i style="width:${Math.round(b * 100)}%"></i></span> ${n(pct(b))}</span>` : ''}
+      ${stTag}${riskTag(t)}${scTag}${t.soc?.tw ? '<span class="tag">X</span>' : ''}${t.soc?.tg ? '<span class="tag">TG</span>' : ''}${t.fl?.boosted ? '<span class="tag warn">קנה קידום</span>' : ''}
+    </span></button>`;
+}
+
+function filtered(arr) {
+  const q = st.q.trim().toLowerCase();
+  let r = arr.filter(t => (!st.chains.size || st.chains.has(t.c)) && (!st.safe || (t.risk && !t.risk.danger)) && (!st.soc || t.soc?.tw) &&
+    (!st.alive || t.st === 'live') && (!q || (t.s + ' ' + t.n + ' ' + t.a).toLowerCase().includes(q)));
+  const key = { seen: t => t.seen, sc: t => t.sc ?? -1, x: t => t.x, peak: t => t.peak, v1: t => t.v1, liq: t => t.liq, br: t => br(t) ?? -1 }[st.sort];
+  return r.sort((a, b) => key(b) - key(a));
+}
+
+function renderList() {
+  if (!S) return;
+  const r = filtered(S.tokens);
+  $('count').textContent = `${r.length} מטבעות מתאימים לסינון. מחירים מתעדכנים כל 15 דקות בערך.`;
+  $('list').innerHTML = r.slice(0, shown).map(card).join('') || '<p class="empty">אין מטבעות שמתאימים לסינון</p>';
+  $('more').hidden = r.length <= shown;
+}
+function renderHistory() {
+  if (!A) { $('hlist').innerHTML = '<p class="empty">טוען ארכיון…</p>'; load('archive.json').then(j => { A = j; renderHistory(); }).catch(() => { $('hlist').innerHTML = '<p class="empty">הארכיון עוד ריק</p>'; }); return; }
+  const keep = st.alive; st.alive = false; const r = filtered(A.tokens); st.alive = keep;
+  $('hcount').textContent = `${r.length} מטבעות בארכיון: מתו, סיימו 30 יום, או התגלו לפני יותר מ-72 שעות.`;
+  $('hlist').innerHTML = r.slice(0, hshown).map(card).join('') || '<p class="empty">הארכיון עוד ריק</p>';
+  $('hmore').hidden = r.length <= hshown;
+}
+
+function bucketName(f, b) {
+  if (f.kind === 'bool') return b.name;
+  const fm = v => f.id === 'liq' || f.id === 'mc' || f.id === 'v1' ? usd(v) : f.id === 'vl' ? (+v).toFixed(2) : Math.round(v).toLocaleString('he-IL');
+  if (b.lo == null) return 'עד ' + fm(b.hi);
+  if (b.hi == null) return 'מעל ' + fm(b.lo);
+  return fm(b.lo) + ' עד ' + fm(b.hi);
+}
+function liftRow(label, b, base) {
+  const w = Math.min(100, Math.round(b.wr / Math.max(base * 3, 0.01) * 100));
+  return `<div class="row"><span>${label}</span><span class="hb ${b.lift < 1 ? 'lo' : ''}"><i style="width:${w}%"></i></span><span class="n">${pct(b.wr)} · ${xx(b.lift)}</span></div>`;
+}
+function renderPatterns() {
+  if (!S) return;
+  const m = S.model, need = 100;
+  if (m.nDone < need) {
+    $('plead').innerHTML = `עוד אין מספיק נתונים. כרגע ${n(m.nDone)} מטבעות השלימו 24 שעות במעקב, וצריך לפחות ${need} כדי להתחיל להסיק משהו.
+      <span class="prog" style="display:block"><i style="width:${Math.min(100, m.nDone / need * 100)}%"></i></span>הדפוסים יופיעו כאן אוטומטית.`;
+  } else {
+    const top = m.signals[0];
+    $('plead').innerHTML = `מתוך ${n(m.nDone.toLocaleString('he-IL'))} מטבעות שהשלימו 24 שעות, ${n(pct(m.base))} עלו פי 2 לפחות. ` +
+      (top ? `הסימן הכי חזק עד עכשיו: <b>${esc(top.label)}: ${esc(bucketName(top, top))}</b>, עם ${n(pct(top.wr))} הצלחה (${n(xx(top.lift))} מהממוצע).` : '');
+  }
+  const f = id => m.features.find(x => x.id === id);
+  $('sig').innerHTML = m.signals.map(s => liftRow(`${esc(s.label)}: ${esc(bucketName(f(s.id), s))} <span class="mute n">(${s.n})</span>`, s, m.base)).join('') || '<p class="note">יופיע כשיהיו מספיק נתונים</p>';
+  $('worst').innerHTML = (m.worst || []).map(s => liftRow(`${esc(s.label)}: ${esc(bucketName(f(s.id), s))} <span class="mute n">(${s.n})</span>`, s, m.base)).join('') || '<p class="note">יופיע כשיהיו מספיק נתונים</p>';
+  $('chainstats').innerHTML = `<table><thead><tr><th>רשת</th><th>הושלמו</th><th>פי 2</th><th>ראג</th><th>חציון שיא</th></tr></thead><tbody>` +
+    m.chains.map(c => `<tr><td>${esc(c.label)}</td><td class="n">${c.n}</td><td class="n">${pct(c.winRate)}</td><td class="n">${pct(c.rugRate)}</td><td class="n">${c.medPeakX ? xx(c.medPeakX) : '–'}</td></tr>`).join('') + '</tbody></table>';
+  const sel = $('feat');
+  if (!sel.options.length) sel.innerHTML = m.features.map(x => `<option value="${esc(x.id)}">${esc(x.label)}</option>`).join('');
+  const ff = f(sel.value) || m.features[0];
+  $('featrows').innerHTML = ff && ff.buckets.length ? ff.buckets.map(b => liftRow(`${esc(bucketName(ff, b))} <span class="mute n">(${b.n})</span>`, b, m.base)).join('') : '<p class="note">עוד אין מספיק מטבעות עם המדד הזה</p>';
+}
+
+function kpis() {
+  const m = S.model, s = S.stats;
+  const items = [[s.live.toLocaleString('he-IL'), 'במעקב חי'], [s.total.toLocaleString('he-IL'), 'נאספו מאז ההתחלה'], [m.nDone.toLocaleString('he-IL'), 'השלימו 24 שעות'],
+    [m.nDone ? pct(m.base) : '–', 'עלו פי 2 תוך 24ש'], [m.nDone ? pct(m.chains.reduce((a, c) => a + c.rugRate * c.n, 0) / m.nDone) : '–', 'ראגים']];
+  $('kpis').innerHTML = items.map(([v, l]) => `<div class="kpi"><b class="n">${esc(v)}</b><span>${l}</span></div>`).join('');
+  const day = Math.max(1, Math.ceil((S.updated - S.started) / 86400));
+  $('upd').textContent = `עודכן לפני ${ago(S.updated)} · יום ${Math.min(day, 30)} מתוך 30`;
+  if (m.nDone >= 100 && m.signals[0]) $('headline').textContent = `${pct(m.base)} מהמטבעות עלו פי 2 תוך יום. הסימן החזק ביותר עד עכשיו: ${m.signals[0].label.replace(/\s*\(.*?\)/g, '')}`;
+}
+
+function chart(svg, rows, t) {
+  const draw = () => {
+    const W = svg.clientWidth || 600, H = 220, P = 28;
+    if (rows.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">צריך לפחות שתי תמונות מצב</text>`; return; }
+    const t0 = rows[0][0], t1 = rows[rows.length - 1][0];
+    const ps = rows.map(r => r[1]).filter(v => v > 0), ls = rows.map(r => r[2]);
+    const pmin = Math.min(...ps), pmax = Math.max(...ps), lmax = Math.max(...ls, 1);
+    const X = tt => P + (W - 2 * P) * ((tt - t0) / Math.max(1, t1 - t0));
+    const Yp = v => H - P - (H - 2 * P) * (pmax > pmin ? (Math.log(v) - Math.log(pmin)) / (Math.log(pmax) - Math.log(pmin)) : .5);
+    const Yl = v => H - P - (H - 2 * P) * (v / lmax);
+    const line = (f, i) => rows.filter(r => r[i] > 0).map((r, j) => (j ? 'L' : 'M') + X(r[0]).toFixed(1) + ' ' + f(r[i]).toFixed(1)).join('');
+    const y0 = t.f0.price >= pmin && t.f0.price <= pmax ? Yp(t.f0.price) : null;
+    svg.innerHTML = `<path d="${line(Yl, 2)}" fill="none" stroke="#0052ff" stroke-width="1.5" opacity=".55"/>` +
+      `<path d="${line(Yp, 1)}" fill="none" stroke="var(--g)" stroke-width="2.4"/>` +
+      (y0 != null ? `<line x1="${P}" x2="${W - P}" y1="${y0}" y2="${y0}" stroke="currentColor" stroke-dasharray="4 4" opacity=".35"/><text x="${W - P}" y="${y0 - 5}" font-size="12" fill="currentColor" opacity=".6" text-anchor="end">מחיר בגילוי</text>` : '') +
+      `<text x="${P}" y="16" font-size="12" fill="var(--g)">מחיר (לוגריתמי)</text><text x="${W - P}" y="16" font-size="12" fill="#0052ff" text-anchor="end">נזילות</text>` +
+      `<text x="${P}" y="${H - 8}" font-size="12" fill="currentColor" opacity=".6">${new Date(t0 * 1000).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</text>` +
+      `<text x="${W - P}" y="${H - 8}" font-size="12" fill="currentColor" opacity=".6" text-anchor="end">${new Date(t1 * 1000).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</text>`;
+  };
+  draw(); const ro = new ResizeObserver(draw); ro.observe(svg); return ro;
+}
+
+let ro = null;
+async function open(k) {
+  const t = (S?.tokens || []).find(x => x.k === k) || (A?.tokens || []).find(x => x.k === k); if (!t) return;
+  const c = CH[t.c] || { n: t.c };
+  $('dt').textContent = `${t.s} · ${t.n}`;
+  $('ds').textContent = `${c.n} · ${t.dex} · התגלה לפני ${ago(t.seen)} · המטבע בן ${ago(t.born)}`;
+  const b0 = (t.f0.b1 + t.f0.s1) ? t.f0.b1 / (t.f0.b1 + t.f0.s1) : null, b1 = br(t);
+  const rows = [['מחיר', price(t.f0.price), price(t.price)], ['נזילות', usd(t.f0.liq), usd(t.liq)], ['שווי שוק', usd(t.f0.mc), usd(t.mc)],
+    ['נפח בשעה', usd(t.f0.v1), usd(t.v1)], ['עסקאות בשעה', t.f0.b1 + t.f0.s1, t.b1 + t.s1], ['יחס קונים', b0 != null ? pct(b0) : '–', b1 != null ? pct(b1) : '–']];
+  const r = t.risk;
+  $('db').innerHTML = `
+    <div class="grid4">
+      <div class="cell"><b class="n ${t.x >= 1 ? 'up' : 'dn'}">${xx(t.x)}</b><span>עכשיו מול הגילוי</span></div>
+      <div class="cell"><b class="n">${xx(t.peak)}</b><span>שיא, לפני ${ago(t.peakT)}</span></div>
+      <div class="cell"><b class="n">${xx(t.out.x1h)}</b><span>שיא בשעה הראשונה</span></div>
+      <div class="cell"><b class="n">${xx(t.out.x24h)}</b><span>שיא ב-24 שעות</span></div>
+      <div class="cell"><b class="n">${t.sc != null ? xx(t.sc) : '–'}</b><span>ציון דפוס</span></div>
+    </div>
+    <svg class="ch" id="chart" role="img" aria-label="גרף מחיר ונזילות"><text x="50%" y="50%" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">טוען גרף…</text></svg>
+    <h3>בגילוי מול עכשיו</h3>
+    <table><thead><tr><th>מדד</th><th>בגילוי</th><th>עכשיו</th></tr></thead><tbody>${rows.map(x => `<tr><td>${x[0]}</td><td class="n">${esc(x[1])}</td><td class="n">${esc(x[2])}</td></tr>`).join('')}</tbody></table>
+    <h3>בדיקת בטיחות</h3>
+    ${r ? `<p>${r.danger ? `<span class="tag bad">${n(r.danger)} דגלי סכנה</span>` : '<span class="tag">אין דגלי סכנה</span>'} ציון סיכון <b class="n">${r.score}</b>/100 · נזילות נעולה <b class="n">${r.lpLocked}%</b>${r.top10 != null ? ` · 10 המחזיקים הגדולים <b class="n">${r.top10}%</b>` : ''}</p>
+      <p>${r.flags.map(f => `<span class="tag warn">${esc(f)}</span>`).join(' ') || '<span class="mute">אין אזהרות</span>'}</p>` : '<p class="mute">עוד לא נבדק. נבדק בתוך כמה ריצות מהגילוי.</p>'}
+    <h3>איך הוא נמצא</h3>
+    <p>${(t.src || []).map(s => `<span class="tag">${{ new: 'מטבע חדש', trending: 'טרנדי', profile: 'פרופיל DexScreener', boost: 'קידום בתשלום' }[s] || esc(s)}</span>`).join(' ')}
+       ${t.soc?.tw ? '<span class="tag">טוויטר</span>' : ''} ${t.soc?.tg ? '<span class="tag">טלגרם</span>' : ''} ${t.soc?.web ? '<span class="tag">אתר</span>' : ''}</p>
+    <p class="links"><a href="https://dexscreener.com/${esc(t.c)}/${esc(t.a)}" target="_blank" rel="noopener">DexScreener</a>${t.c === 'solana' ? `<a href="https://rugcheck.xyz/tokens/${esc(t.a)}" target="_blank" rel="noopener">RugCheck</a><a href="https://solscan.io/token/${esc(t.a)}" target="_blank" rel="noopener">Solscan</a>` : `<a href="https://gopluslabs.io/token-security/${t.c === 'base' ? 8453 : 1}/${esc(t.a)}" target="_blank" rel="noopener">GoPlus</a>`}</p>
+    <p class="addr">${esc(t.a)}</p>`;
+  $('dlg').showModal();
+  if (ro) ro.disconnect();
+  try { const s = await load('series/' + t.k.replace(':', '_') + '.json'); ro = chart($('chart'), s, t); }
+  catch { $('chart').innerHTML = '<text x="50%" y="50%" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">אין עדיין היסטוריה למטבע הזה</text>'; }
+}
+
+function route() {
+  const v = ['live', 'patterns', 'history', 'about'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'live';
+  for (const x of ['live', 'patterns', 'history', 'about']) { $('v-' + x).hidden = x !== v; x === v ? $('nav-' + x).setAttribute('aria-current', 'page') : $('nav-' + x).removeAttribute('aria-current'); }
+  $('bar').hidden = !(v === 'live' || v === 'history');
+  if (v === 'patterns') renderPatterns(); if (v === 'history') renderHistory(); if (v === 'live') renderList();
+}
+
+$('chains').innerHTML = Object.entries(CH).map(([k, c]) => `<button class="chip" data-c="${k}" aria-pressed="${st.chains.has(k)}">${c.n}</button>`).join(' ');
+$('q').value = st.q; $('sort').value = st.sort;
+for (const id of ['safe', 'soc', 'alive']) $(id).setAttribute('aria-pressed', st[id]);
+const rerender = () => { save(); shown = 60; hshown = 60; route(); };
+$('q').addEventListener('input', e => { st.q = e.target.value; rerender(); });
+$('sort').addEventListener('change', e => { st.sort = e.target.value; rerender(); });
+$('chains').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; const c = b.dataset.c; st.chains.has(c) ? st.chains.delete(c) : st.chains.add(c); b.setAttribute('aria-pressed', st.chains.has(c)); rerender(); });
+for (const id of ['safe', 'soc', 'alive']) $(id).addEventListener('click', () => { st[id] = !st[id]; $(id).setAttribute('aria-pressed', st[id]); rerender(); });
+$('more').addEventListener('click', () => { shown += 60; renderList(); });
+$('hmore').addEventListener('click', () => { hshown += 60; renderHistory(); });
+$('feat').addEventListener('change', renderPatterns);
+document.addEventListener('click', e => { const b = e.target.closest('.tok'); if (b) open(b.dataset.k); });
+$('dx').addEventListener('click', () => $('dlg').close());
+$('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').close(); });
+addEventListener('hashchange', route);
+
+async function refresh() {
+  try { S = await load('summary.json'); kpis(); route(); }
+  catch { $('upd').textContent = 'אין עדיין נתונים'; $('list').innerHTML = '<p class="empty">הסורק עוד לא רץ בפעם הראשונה. הנתונים יופיעו כאן אחרי הריצה הראשונה, תוך כ-15 דקות.</p>'; route(); }
+}
+refresh(); setInterval(refresh, 5 * 60e3);
+}
+</script>
+</body>
+</html>
