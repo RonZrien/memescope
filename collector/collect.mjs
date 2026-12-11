@@ -31,7 +31,7 @@ const CFG = {
   deadHours: 6,          // ...for this long
   fastHours: 24,         // snapshot every run while younger than this, else hourly
   riskChecksPerRun: 45,
-  walletChecksPerRun: 60, // GeckoTerminal trade lookups per run (30 calls/min shared)
+  walletChecksPerRun: 35, // GeckoTerminal trade lookups per run (30 calls/min shared)
   earlyBuyers: 30,        // earliest distinct buyers kept per token
   smartMinResolved: 3,    // a wallet needs this many finished (24h) tokens to be judged
   smartMinWinRate: 0.5,   // ...and at least this share of them hit 2x
@@ -263,8 +263,8 @@ async function walletScan() {
     .slice(0, CFG.walletChecksPerRun);
   let n = 0;
   for (const [k, t] of due) {
-    const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${GT_OF[t.c]}/pools/${t.pair}/trades`, { tries: 2, wait: 2500 });
-    await sleep(2100);
+    const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${GT_OF[t.c]}/pools/${t.pair}/trades`, { tries: 1 });
+    await sleep(2300);
     t.wc = (t.wc || 0) + 1;
     const trades = (j?.data || []).map(d => d.attributes || {}).filter(a => a.tx_from_address)
       .sort((a, b) => String(a.block_timestamp).localeCompare(String(b.block_timestamp)));
