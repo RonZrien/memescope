@@ -31,6 +31,12 @@ const CFG = {
   deadHours: 6,          // ...for this long
   fastHours: 24,         // snapshot every run while younger than this, else hourly
   riskChecksPerRun: 45,
+  walletChecksPerRun: 60, // GeckoTerminal trade lookups per run (30 calls/min shared)
+  earlyBuyers: 30,        // earliest distinct buyers kept per token
+  smartMinResolved: 3,    // a wallet needs this many finished (24h) tokens to be judged
+  smartMinWinRate: 0.5,   // ...and at least this share of them hit 2x
+  botTokens: 150,         // wallets in more tokens than this are bots/routers, never "smart"
+  xChecksPerRun: 40,      // X searches per run (only with TWITTERAPI_KEY)
   winMultiple: 2,        // "winner" = reached 2x within 24h of discovery
 };
 
@@ -41,7 +47,7 @@ const sleep = ms => (MOCK || process.env.NO_SLEEP) ? Promise.resolve() : new Pro
 const log = (...a) => console.log(new Date(NOW).toISOString(), ...a);
 
 let calls = 0, fails = 0;
-async function getJSON(url, { tries = 3, wait = 1500 } = {}) {
+async function getJSON(url, { tries = 3, wait = 1500, headers = {} } = {}) {
   calls++;
   if (MOCK) {
     const key = url.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '_').slice(0, 180);
@@ -50,7 +56,7 @@ async function getJSON(url, { tries = 3, wait = 1500 } = {}) {
   for (let i = 0; i < tries; i++) {
     try {
       const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
-      const r = await fetch(url, { signal: ctl.signal, headers: { accept: 'application/json', 'user-agent': 'memescope/1.0' } });
+      const r = await fetch(url, { signal: ctl.signal, headers: { accept: 'application/json', 'user-agent': 'memescope/1.0', ...headers } });
       clearTimeout(to);
       if (r.status === 429) { await sleep(wait * (i + 2)); continue; }
       if (!r.ok) { if (r.status >= 500) { await sleep(wait); continue; } fails++; return null; }
@@ -245,6 +251,129 @@ async function riskChecks() {
   return n;
 }
 
+// ---------- 4b. wallets: who buys each token ----------
+const wallets = rd('wallets.json', {}); // "chain:addr" -> { b: [tokenKeys], n, f, l, v }
+const GT_OF = Object.fromEntries(CHAINS.map(c => [c.ds, c.gt]));
+const wkey = (chain, a) => `${chain}:${chain === 'solana' ? a : String(a).toLowerCase()}`;
+async function walletScan() {
+  // check 1 at admission, check 2 after the first hour (who kept buying)
+  const due = Object.entries(tokens)
+    .filter(([, t]) => t.st === 'live' && t.pair && ((t.wc || 0) === 0 || (t.wc === 1 && T - t.seen > 3600)))
+    .sort((a, b) => (a[1].wc || 0) - (b[1].wc || 0) || b[1].seen - a[1].seen)
+    .slice(0, CFG.walletChecksPerRun);
+  let n = 0;
+  for (const [k, t] of due) {
+    const j = await getJSON(`https://api.geckoterminal.com/api/v2/networks/${GT_OF[t.c]}/pools/${t.pair}/trades`, { tries: 2, wait: 2500 });
+    await sleep(2100);
+    t.wc = (t.wc || 0) + 1;
+    const trades = (j?.data || []).map(d => d.attributes || {}).filter(a => a.tx_from_address)
+      .sort((a, b) => String(a.block_timestamp).localeCompare(String(b.block_timestamp)));
+    if (!trades.length) continue;
+    const buys = new Map(), sells = new Map();
+    for (const a of trades) {
+      const m = a.kind === 'sell' ? sells : buys;
+      m.set(a.tx_from_address, (m.get(a.tx_from_address) || 0) + num(a.volume_in_usd));
+    }
+    const bv = [...buys.values()].reduce((x, y) => x + y, 0), sv = [...sells.values()].reduce((x, y) => x + y, 0);
+    const top = bv ? Math.max(...buys.values()) / bv : 0;
+    const prev = t.w || {};
+    const early = [...new Set([...(prev.e || []), ...buys.keys()])].slice(0, CFG.earlyBuyers);
+    t.w = {
+      e: early,                                          // earliest distinct buyers
+      ub: Math.max(prev.ub || 0, buys.size), us: Math.max(prev.us || 0, sells.size),
+      bv: Math.round(bv), sv: Math.round(sv), top: Math.round(top * 100),
+      ub0: prev.ub0 ?? buys.size, top0: prev.top0 ?? Math.round(top * 100), // at discovery
+      dumped: [...buys.keys()].filter(a => sells.has(a)).length,             // bought and already sold
+      span: trades.length > 1 ? Math.round((Date.parse(trades.at(-1).block_timestamp) - Date.parse(trades[0].block_timestamp)) / 60000) : 0,
+    };
+    for (const a of early) {
+      const wk = wkey(t.c, a), w = wallets[wk] ||= { b: [], n: 0, f: T, l: T, v: 0 };
+      if (!w.b.includes(k)) { w.n++; if (w.b.length < 60) w.b.push(k); }
+      w.l = T; w.v += Math.round(buys.get(a) || 0);
+    }
+    n++;
+  }
+  return n;
+}
+
+// wallet record as of a cutoff: only tokens whose 24h result was known before `cutoff`
+function walletRec(wk, cutoff, skipKey) {
+  const w = wallets[wk]; if (!w) return null;
+  let r = 0, win = 0, rug = 0;
+  for (const k of w.b) {
+    if (k === skipKey) continue;
+    const t = tokens[k]; if (!t || t.seen + 86400 > cutoff) continue;
+    r++; if (t.out.x24h >= CFG.winMultiple) win++; if (t.rug) rug++;
+  }
+  return { r, win, rug, n: w.n };
+}
+let BASE_RATE = 0;
+function isSmart(rec) { return rec && rec.n <= CFG.botTokens && rec.r >= CFG.smartMinResolved && rec.win / rec.r >= Math.max(CFG.smartMinWinRate, BASE_RATE * 1.5); }
+function isRugger(rec) { return rec && rec.n <= CFG.botTokens && rec.rug >= 2; }
+function walletSignals(k, t, cutoff) {
+  if (!t.w) return null;
+  let sm = 0, rg = 0; const smw = [];
+  for (const a of t.w.e) {
+    const rec = walletRec(wkey(t.c, a), cutoff, k);
+    if (isSmart(rec)) { sm++; if (smw.length < 6) smw.push(a); }
+    if (isRugger(rec)) rg++;
+  }
+  return { sm, rg, smw };
+}
+function walletBoard() {
+  const out = [];
+  for (const [wk, w] of Object.entries(wallets)) {
+    if (w.n < CFG.smartMinResolved || w.n > CFG.botTokens) continue;
+    const rec = walletRec(wk, T, null);
+    if (!rec || rec.r < CFG.smartMinResolved) continue;
+    const [c, a] = [wk.slice(0, wk.indexOf(':')), wk.slice(wk.indexOf(':') + 1)];
+    out.push({ c, a, n: w.n, r: rec.r, win: rec.win, rug: rec.rug, wr: Math.round(100 * rec.win / rec.r) / 100, v: w.v, l: w.l, smart: isSmart(rec),
+      toks: w.b.slice(-20).map(k => tokens[k] && { k, s: tokens[k].s, x24: Math.round(tokens[k].out.x24h * 100) / 100, peak: Math.round(tokens[k].peak.x * 100) / 100, rug: tokens[k].rug, seen: tokens[k].seen }).filter(Boolean) });
+  }
+  const smart = out.filter(x => x.smart).sort((a, b) => b.win - a.win || b.wr - a.wr).slice(0, 150);
+  const ruggers = out.filter(x => x.rug >= 2).sort((a, b) => b.rug - a.rug).slice(0, 50);
+  return { smart, ruggers, total: Object.keys(wallets).length, judged: out.length };
+}
+function pruneWallets() {
+  let n = 0;
+  for (const [wk, w] of Object.entries(wallets)) {
+    w.b = w.b.filter(k => tokens[k]);
+    if (!w.b.length || (w.b.length === 1 && T - w.l > 3 * 86400)) { delete wallets[wk]; n++; }
+  }
+  return n;
+}
+
+// ---------- 4c. X (Twitter) mentions — only when TWITTERAPI_KEY is set ----------
+const XKEY = process.env.TWITTERAPI_KEY || '';
+const X_AT = [0, 3600, 6 * 3600, 24 * 3600]; // search at discovery, 1h, 6h, 24h
+async function xScan() {
+  if (!XKEY) return 0;
+  const due = Object.entries(tokens)
+    .filter(([, t]) => t.st === 'live' && (t.xc || 0) < X_AT.length && T - t.seen >= X_AT[t.xc || 0])
+    .sort((a, b) => (a[1].xc || 0) - (b[1].xc || 0) || b[1].seen - a[1].seen)
+    .slice(0, CFG.xChecksPerRun);
+  let n = 0;
+  for (const [, t] of due) {
+    const q = encodeURIComponent(`"${t.a}"`);
+    const j = await getJSON(`https://api.twitterapi.io/twitter/tweet/advanced_search?query=${q}&queryType=Latest`, { tries: 2, headers: { 'X-API-Key': XKEY } });
+    await sleep(300);
+    t.xc = (t.xc || 0) + 1;
+    if (!j || !Array.isArray(j.tweets)) continue;
+    const tw = j.tweets;
+    const fol = tw.reduce((s, x) => s + num(x.author?.followers), 0);
+    const big = tw.reduce((m, x) => Math.max(m, num(x.author?.followers)), 0);
+    const eng = tw.reduce((s, x) => s + num(x.likeCount) + num(x.retweetCount) + num(x.replyCount), 0);
+    const authors = new Set(tw.map(x => x.author?.userName)).size;
+    (t.xs ||= []).push({ t: T, n: tw.length, more: j.has_next_page ? 1 : 0, au: authors, fol, big, eng, ver: tw.filter(x => x.author?.isBlueVerified).length });
+    const tops = [...(t.xtop || []), ...tw.map(x => ({ id: String(x.id), u: x.author?.userName || '', f: num(x.author?.followers), txt: String(x.text || '').slice(0, 160),
+      l: num(x.likeCount), r: num(x.retweetCount), v: num(x.viewCount), t: Math.floor(Date.parse(x.createdAt) / 1000) || T }))];
+    const seenIds = new Set();
+    t.xtop = tops.filter(x => !seenIds.has(x.id) && seenIds.add(x.id)).sort((a, b) => (b.l + 2 * b.r + b.f / 1000) - (a.l + 2 * a.r + a.f / 1000)).slice(0, 5);
+    n++;
+  }
+  return n;
+}
+
 // ---------- 5. learn patterns ----------
 const FEATURES = [
   // [id, label (Hebrew), getter, kind]
@@ -264,6 +393,14 @@ const FEATURES = [
   ['prof', 'יש פרופיל ב-DexScreener', t => t.flags?.profile ? 1 : 0, 'bool'],
   ['danger', 'יש דגל סכנה בבדיקת בטיחות', t => t.risk ? (t.risk.danger > 0 ? 1 : 0) : null, 'bool'],
   ['lpl', 'נזילות נעולה/שרופה', t => t.risk ? (t.risk.lpLocked >= 80 ? 1 : 0) : null, 'bool'],
+  ['sm', 'ארנקים חכמים בין הקונים הראשונים', t => t._ws ? t._ws.sm : null, 'num'],
+  ['smy', 'יש לפחות ארנק חכם אחד', t => t._ws ? (t._ws.sm > 0 ? 1 : 0) : null, 'bool'],
+  ['rgw', 'קונים שהיו בראגים קודמים', t => t._ws ? t._ws.rg : null, 'num'],
+  ['ub0', 'קונים שונים בגילוי', t => t.w ? t.w.ub0 : null, 'num'],
+  ['top0', 'הקונה הגדול (% מנפח הקנייה)', t => t.w ? t.w.top0 : null, 'num'],
+  ['xn', 'פוסטים ב-X בגילוי', t => t.xs?.[0] ? t.xs[0].n + (t.xs[0].more ? 1 : 0) : null, 'num'],
+  ['xfol', 'עוקבים של מי שפרסם ב-X בגילוי', t => t.xs?.[0] ? t.xs[0].fol : null, 'num'],
+  ['xbig', 'החשבון הגדול שפרסם ב-X בגילוי', t => t.xs?.[0] ? t.xs[0].big : null, 'num'],
 ];
 
 const quantiles = (arr, qs) => { const s = [...arr].sort((a, b) => a - b); return qs.map(q => s[Math.min(s.length - 1, Math.floor(q * s.length))]); };
@@ -272,6 +409,9 @@ const median = a => a.length ? quantiles(a, [0.5])[0] : null;
 function learn() {
   const all = Object.values(tokens);
   const done = all.filter(t => T - t.seen >= 24 * 3600); // full 24h window observed
+  BASE_RATE = done.length ? done.filter(t => t.out.x24h >= CFG.winMultiple).length / done.length : 0;
+  // wallet signals as they were at discovery time (no peeking at later results)
+  for (const [k, t] of Object.entries(tokens)) Object.defineProperty(t, '_ws', { value: walletSignals(k, t, t.seen), enumerable: false, configurable: true, writable: true });
   const win = t => t.out.x24h >= CFG.winMultiple;
   const base = done.length ? done.filter(win).length / done.length : 0;
   const features = [];
@@ -334,6 +474,8 @@ function row(k, t, model) {
     f0: { ...t.f0, price: sig(t.f0.price), liq: Math.round(t.f0.liq), mc: Math.round(t.f0.mc), v5: Math.round(t.f0.v5), v1: Math.round(t.f0.v1), pc1: r2(t.f0.pc1) },
   };
   if (t.st === 'live') o.sc = score(t, model);
+  if (t.w) { const now = walletSignals(k, t, T); o.w = { ub: t.w.ub, us: t.w.us, bv: t.w.bv, sv: t.w.sv, top: t.w.top, dumped: t.w.dumped, sm: now?.sm || 0, rg: now?.rg || 0, smw: now?.smw || [], e: t.w.e.slice(0, 10) }; }
+  if (t.xs) o.xs = t.xs, o.xtop = t.xtop || [];
   return o;
 }
 function summarize(model) {
@@ -342,7 +484,8 @@ function summarize(model) {
   const older = all.filter(t => !(t.st === 'live' || T - t.seen < 72 * 3600));
   const head = { updated: T, started: state.started, runs: state.runs, cfg: CFG };
   wr('archive.json', { ...head, tokens: older });
-  return { ...head, model, archived: older.length, tokens: recent,
+  wr('wallets-top.json', { ...head, ...walletBoard(), xOn: !!XKEY });
+  return { ...head, model, xOn: !!XKEY, wallets: Object.keys(wallets).length, archived: older.length, tokens: recent,
     stats: { live: all.filter(t => t.st === 'live').length, dead: all.filter(t => t.st === 'dead').length, done: all.filter(t => t.st === 'done').length, total: all.length } };
 }
 
@@ -361,11 +504,15 @@ const found = await discover();
 const added = await admit(found);
 const snaps = await track();
 const checked = await riskChecks();
+const wscan = await walletScan();
+const xscan = await xScan();
 const pruned = prune();
+const wpruned = pruneWallets();
 state.runs++; state.last = T;
 const model = learn();
 wr('state.json', state);
+wr('wallets.json', wallets);
 wr('summary.json', summarize(model));
-const runlog = rd('runs.json', []); runlog.push({ t: T, found: found.size, added, snaps, checked, pruned, calls, fails, ms: Date.now() - t0 });
+const runlog = rd('runs.json', []); runlog.push({ t: T, found: found.size, added, snaps, checked, wscan, xscan, wpruned, pruned, calls, fails, ms: Date.now() - t0 });
 wr('runs.json', runlog.slice(-3000));
-log(`found ${found.size} new candidates, admitted ${added}, snapshots ${snaps}, risk checks ${checked}, pruned ${pruned}, api calls ${calls} (${fails} failed), ${Date.now() - t0}ms`);
+log(`found ${found.size} new candidates, admitted ${added}, snapshots ${snaps}, risk checks ${checked}, wallet scans ${wscan}, X scans ${xscan}${XKEY ? '' : ' (no TWITTERAPI_KEY)'}, wallets ${Object.keys(wallets).length}, pruned ${pruned}, api calls ${calls} (${fails} failed), ${Date.now() - t0}ms`);

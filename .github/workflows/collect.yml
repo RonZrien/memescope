@@ -15,7 +15,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +35,7 @@ jobs:
         run: node collector/collect.mjs
         env:
           DATA_DIR: data-out
+          TWITTERAPI_KEY: ${{ secrets.TWITTERAPI_KEY }}
 
       - name: Save data (single commit, no history, keeps the repo small)
         run: |

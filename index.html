@@ -11,6 +11,7 @@
 :root{color-scheme:dark;--bg:#040c08;--p1:#08150f;--p2:#0c1d15;--line:#173327;--ink:#dff7ea;--mute:#7c9c8c;--g:#26e38f;--g2:#0f8f57;--red:#ff5b52;--amb:#ffb547}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+html{overflow-x:hidden}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
 .n{font-family:'Space Grotesk',Rubik,sans-serif;font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
 .w{max-width:1320px;margin:0 auto;padding:0 16px}
@@ -42,7 +43,7 @@ nav a:hover{border-color:var(--line)}
 <div class="tape" aria-label="מטבעות שהתגלו לאחרונה"><div class="run" id="tape"><span class="mute">טוען…</span></div></div>
 <div class="w top">
   <div class="brand"><span class="dot"></span>memescope</div>
-  <nav><a href="#radar" id="nav-radar">רדאר</a><a href="#map" id="nav-map">מפה</a><a href="#patterns" id="nav-patterns">דפוסים</a><a href="#history" id="nav-history">ארכיון</a><a href="#about" id="nav-about">איך זה עובד</a></nav>
+  <nav><a href="#radar" id="nav-radar">רדאר</a><a href="#map" id="nav-map">מפה</a><a href="#wallets" id="nav-wallets">ארנקים</a><a href="#patterns" id="nav-patterns">דפוסים</a><a href="#history" id="nav-history">ארכיון</a><a href="#about" id="nav-about">איך זה עובד</a></nav>
   <div class="upd" id="upd">מתחבר…</div>
 </div>
 
@@ -77,7 +78,7 @@ nav a:hover{border-color:var(--line)}
 </section>
 
 <style>
-.strips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px;padding-bottom:22px}
+.strips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;padding-bottom:22px}
 .strip{background:var(--p1);border:1px solid var(--line);border-radius:16px;padding:14px}
 .strip h2{font-size:17px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .strip h2 small{font-size:12px;color:var(--mute);font-weight:400}
@@ -93,6 +94,8 @@ nav a:hover{border-color:var(--line)}
   <div class="strip"><h2>הכי חמים עכשיו <small>עלייה מאז הגילוי</small></h2><div id="s-hot"></div></div>
   <div class="strip"><h2>ציון דפוס גבוה <small>מה שהלמידה אוהבת</small></h2><div id="s-score"></div></div>
   <div class="strip"><h2>לחץ קנייה <small>יחס קונים בשעה האחרונה</small></h2><div id="s-buy"></div></div>
+  <div class="strip"><h2>ארנקים חכמים נכנסו <small>קונים עם היסטוריה של פי 2</small></h2><div id="s-smart"></div></div>
+  <div class="strip"><h2>מדוברים ב-X <small>פוסטים על הכתובת</small></h2><div id="s-x"></div></div>
   <div class="strip"><h2>ראגים ומתים <small>לאחרונה</small></h2><div id="s-rug"></div></div>
 </section>
 
@@ -109,7 +112,7 @@ nav a:hover{border-color:var(--line)}
     <input id="q" type="search" placeholder="חיפוש: שם, סימול או כתובת" aria-label="חיפוש">
     <select id="sort" aria-label="מיון">
       <option value="seen">החדשים ביותר</option><option value="sc">ציון דפוס</option><option value="x">עלייה מאז הגילוי</option>
-      <option value="peak">שיא מאז הגילוי</option><option value="v1">נפח בשעה</option><option value="liq">נזילות</option><option value="br">יחס קונים</option><option value="mc">שווי שוק</option>
+      <option value="peak">שיא מאז הגילוי</option><option value="v1">נפח בשעה</option><option value="liq">נזילות</option><option value="br">יחס קונים</option><option value="mc">שווי שוק</option><option value="sm">ארנקים חכמים</option><option value="xn">פוסטים ב-X</option>
     </select>
     <span id="chains"></span>
     <button class="chip" id="safe" aria-pressed="false">בלי דגלי סכנה</button>
@@ -169,6 +172,23 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
     <section id="v-history" hidden><p class="note" id="hcount"></p><div id="htbl"></div><button class="chip more" id="hmore" hidden>הצג עוד</button></section>
 
     <style>
+    .wl{display:grid;gap:10px}
+    .wc{background:var(--p1);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+    .wc summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;cursor:pointer;list-style:none}
+    .wc summary::-webkit-details-marker{display:none}
+    .wa{font:500 14px 'Space Grotesk';direction:ltr;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .wr{font:700 20px 'Space Grotesk'}
+    .wt{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+    .wt button{border:1px solid var(--line);background:var(--p2);border-radius:999px;padding:6px 10px;cursor:pointer;font-size:13px}
+    .wtabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+    </style>
+    <section id="v-wallets" hidden>
+      <p class="lead" id="wlead"></p>
+      <div class="wtabs"><button class="chip" id="wt-smart" aria-pressed="true">ארנקים חכמים</button><button class="chip" id="wt-rug" aria-pressed="false">קונים של ראגים</button></div>
+      <div class="wl" id="wlist"></div>
+    </section>
+
+    <style>
     .lead{font-size:20px;line-height:1.4;margin:0 0 18px;max-width:62ch}
     .lead b{color:var(--g)}
     .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px}
@@ -207,7 +227,8 @@ table.t{width:100%;border-collapse:collapse;font-size:14px}
       <p>לכל מטבע חי מחושב ציון לפי הקבוצות שהוא שייך אליהן בכל מדד. ×1.0 זה ממוצע, ×2 זה פי 2 מהממוצע. הציון מופיע רק אחרי שיש לפחות 100 מטבעות שהשלימו 24 שעות.</p>
       <h2>מה הוא לא יודע</h2>
       <ul>
-        <li>מי הקונים: אין מעקב אחרי "ארנקים חכמים".</li>
+        <li>ארנקים: נבדקים 300 העסקאות האחרונות של כל מטבע (מ-GeckoTerminal), בגילוי ושוב אחרי שעה. "ארנק חכם" = קנה מוקדם לפחות 3 מטבעות שהסתיימו, ולפחות חצי מהם עלו פי 2. ארנקים שקונים ביותר מ-150 מטבעות נחשבים בוטים ולא נספרים.</li>
+        <li>X: מחפש פוסטים שמזכירים את כתובת המטבע, בגילוי ואחרי שעה, 6 שעות ויום. עובד רק עם מפתח של TwitterAPI.io.</li>
         <li>היסטוריה: הלמידה מתחילה מהיום הראשון של הסורק, כדי לא ללמוד רק משורדים.</li>
         <li>"ראג" מסומן כשהנזילות יורדת ביותר מ-80% בין שתי תמונות מצב.</li>
         <li>דפוס מהעבר לא מבטיח את העתיד. זה כלי מחקר, לא המלצת השקעה.</li>
@@ -255,7 +276,10 @@ const nn = v => `<span class="n">${esc(v)}</span>`;
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967295; };
 const av = t => `<span class="av" style="background:${(CH[t.c] || {}).c || '#555'}">${esc((t.s || '?').slice(0, 3))}</span>`;
 
-let S = null, A = null, shown = 80, hshown = 80;
+let S = null, A = null, W = null, wtab = 'smart', shown = 80, hshown = 80;
+const EXP = { solana: 'https://solscan.io/account/', base: 'https://basescan.org/address/', ethereum: 'https://etherscan.io/address/' };
+const short = a => String(a).length > 14 ? String(a).slice(0, 6) + '…' + String(a).slice(-4) : String(a);
+const xcount = t => t.xs?.length ? t.xs[t.xs.length - 1].n + (t.xs[t.xs.length - 1].more ? '+' : '') : null;
 const st = { q: '', sort: 'seen', chains: [], safe: false, soc: false, alive: true };
 try { Object.assign(st, JSON.parse(localStorage.getItem('ms-f2') || '{}')); if (!Array.isArray(st.chains)) st.chains = []; } catch {}
 const save = () => { try { localStorage.setItem('ms-f2', JSON.stringify(st)); } catch {} };
@@ -311,6 +335,10 @@ function strips() {
   const sc = live.filter(t => t.sc != null);
   $('s-score').innerHTML = sc.length ? top(sc, t => t.sc).map(t => mv(t, `<span class="n up">${xx(t.sc)}</span>`)).join('') : `<p class="note">הציון יופיע כש-100 מטבעות יסיימו 24 שעות במעקב. כרגע: ${nn(S?.model?.nDone ?? 0)}.</p>`;
   $('s-buy').innerHTML = top(live.filter(t => t.b1 + t.s1 >= 30), t => br(t)).map(t => mv(t, `<span class="n up">${pct(br(t))}</span>`)).join('') || '<p class="note">אין עדיין</p>';
+  const sm = live.filter(t => t.w?.sm > 0);
+  $('s-smart').innerHTML = sm.length ? top(sm, t => t.w.sm * 1e7 + Math.min(t.x, 1e6)).map(t => mv(t, `<span class="up">${nn(t.w.sm)} חכמים</span>`)).join('') : `<p class="note">ארנק נחשב חכם אחרי שקנה מוקדם לפחות 3 מטבעות שהסתיימו, וחצי מהם עלו פי 2. ${nn((S?.wallets || 0).toLocaleString('en'))} ארנקים במעקב.</p>`;
+  const xs = live.filter(t => t.xs?.length);
+  $('s-x').innerHTML = !S?.xOn ? '<p class="note">מעקב X כבוי. מופעל ברגע שמוסיפים מפתח של TwitterAPI.io.</p>' : xs.length ? top(xs, t => t.xs.at(-1).n * 1e6 + t.xs.at(-1).fol).map(t => mv(t, `<span class="n">${esc(xcount(t))} פוסטים</span>`)).join('') : '<p class="note">עוד אין אזכורים</p>';
   const rugs = (S?.tokens || []).filter(t => t.rug || t.st === 'dead').sort((a, b) => (b.lt || 0) - (a.lt || 0)).slice(0, 5);
   $('s-rug').innerHTML = rugs.map(t => mv(t, `<span class="tag bad">${t.rug ? 'ראג' : 'מת'}</span>`)).join('') || '<p class="note">עוד לא נרשמו</p>';
 }
@@ -349,6 +377,9 @@ function tags(t) {
   if (t.sc != null) o.push(`<span class="tag ${t.sc >= 1.3 ? 'good' : t.sc < .8 ? 'bad' : ''}">ציון ${nn(xx(t.sc))}</span>`);
   if (t.soc?.tw) o.push('<span class="tag">X</span>'); if (t.soc?.tg) o.push('<span class="tag">TG</span>');
   if (t.fl?.boosted) o.push('<span class="tag warn">קידום בתשלום</span>');
+  if (t.w?.sm) o.push(`<span class="tag good">${nn(t.w.sm)} ארנקים חכמים</span>`);
+  if (t.w?.rg) o.push(`<span class="tag bad">${nn(t.w.rg)} קוני ראגים</span>`);
+  if (xcount(t) != null) o.push(`<span class="tag">X ${nn(xcount(t))}</span>`);
   return o.join(' ');
 }
 const COLS = [['', 'מטבע'], ['x', 'מאז הגילוי'], ['', 'מגמה'], ['peak', 'שיא'], ['liq', 'נזילות'], ['mc', 'שווי'], ['v1', 'נפח/שעה'], ['br', 'קונים'], ['seen', 'התגלה'], ['', 'סימנים']];
@@ -371,7 +402,7 @@ function filtered(arr, alive) {
   const q = st.q.trim().toLowerCase();
   const r = arr.filter(t => (!st.chains.length || st.chains.includes(t.c)) && (!st.safe || (t.risk && !t.risk.danger)) && (!st.soc || t.soc?.tw) &&
     (!alive || t.st === 'live') && (!q || (t.s + ' ' + t.n + ' ' + t.a).toLowerCase().includes(q)));
-  const key = { seen: t => t.seen, sc: t => t.sc ?? -1, x: t => t.x, peak: t => t.peak, v1: t => t.v1, liq: t => t.liq, mc: t => t.mc, br: t => br(t) ?? -1 }[st.sort] || (t => t.seen);
+  const key = { seen: t => t.seen, sc: t => t.sc ?? -1, x: t => t.x, peak: t => t.peak, v1: t => t.v1, liq: t => t.liq, mc: t => t.mc, br: t => br(t) ?? -1, sm: t => t.w?.sm ?? -1, xn: t => t.xs?.at(-1)?.n ?? -1 }[st.sort] || (t => t.seen);
   return r.sort((a, b) => key(b) - key(a));
 }
 function renderList() {
@@ -408,6 +439,20 @@ function bubbles() {
     svg.innerHTML = g;
   };
   draw(); if (!bro) { bro = new ResizeObserver(draw); bro.observe(svg); }
+}
+
+// ---------- wallets ----------
+function renderWallets() {
+  if (!W) { $('wlist').innerHTML = '<p class="empty">טוען ארנקים…</p>'; load('wallets-top.json').then(j => { W = j; renderWallets(); }).catch(() => { $('wlist').innerHTML = '<p class="empty">עוד אין נתוני ארנקים. הם יופיעו אחרי כמה סריקות.</p>'; }); return; }
+  $('wlead').innerHTML = `<b>${nn((W.total || 0).toLocaleString('en'))}</b> ארנקים נתפסו כקונים מוקדמים. ${nn(W.judged || 0)} מהם קנו לפחות 3 מטבעות שכבר הסתיימו, ו-<b>${nn(W.smart.length)}</b> עומדים בהגדרה של ארנק חכם.`;
+  const list = wtab === 'smart' ? W.smart : W.ruggers;
+  $('wlist').innerHTML = list.length ? list.map(w => `<details class="wc"><summary>
+      <span class="av" style="background:${(CH[w.c] || {}).c}">${esc((CH[w.c] || {}).n?.slice(0, 3) || '')}</span>
+      <span><span class="wa">${esc(w.a)}</span><span class="mute" style="font-size:13px;display:block">${nn(w.n)} מטבעות · ${nn(w.r)} הסתיימו · ${nn(w.rug)} ראגים · קנייה אחרונה לפני ${ago(w.l)}</span></span>
+      <span class="wr ${wtab === 'smart' ? 'up' : 'dn'}">${wtab === 'smart' ? `${nn(w.win)}/${nn(w.r)}` : `${nn(w.rug)} ראגים`}</span></summary>
+      <div class="wt">${w.toks.slice().reverse().map(t => `<button data-k="${esc(t.k)}">${esc(t.s)} <span class="n ${t.rug ? 'dn' : t.x24 >= 2 ? 'up' : ''}">${t.rug ? 'ראג' : xx(t.x24)}</span></button>`).join('')}</div>
+      <p style="margin:10px 0 0"><a style="color:var(--g)" href="${EXP[w.c] || ''}${esc(w.a)}" target="_blank" rel="noopener">פתח בסייר הבלוקים</a></p></details>`).join('')
+    : `<p class="empty">${wtab === 'smart' ? 'עוד אין ארנקים חכמים. צריך כמה ימים של נתונים כדי שארנקים יצברו היסטוריה.' : 'עוד לא זוהו ארנקים שחוזרים על ראגים.'}</p>`;
 }
 
 // ---------- patterns ----------
@@ -467,7 +512,9 @@ function chart(rows, t) {
   draw(); if (cro) cro.disconnect(); cro = new ResizeObserver(draw); cro.observe(svg);
 }
 async function open(k) {
-  const t = find(k); if (!t) return;
+  let t = find(k);
+  if (!t && !A) { try { A = await load('archive.json'); } catch {} t = find(k); }
+  if (!t) return;
   const c = CH[t.c] || { n: t.c };
   $('dt').innerHTML = `${esc(t.s)} <span class="mute" style="font-size:16px;font-weight:400">${esc(t.n)}</span>`;
   $('ds').textContent = `${c.n} · ${t.dex} · התגלה לפני ${ago(t.seen)} · המטבע בן ${ago(t.born)}`;
@@ -490,6 +537,19 @@ async function open(k) {
     <h3>בדיקת בטיחות</h3>
     ${r ? `<p>${r.danger ? `<span class="tag bad">${nn(r.danger)} דגלי סכנה</span>` : '<span class="tag good">אין דגלי סכנה</span>'} ציון סיכון <b class="n">${esc(r.score)}</b>/100 · נזילות נעולה <b class="n">${Math.round(r.lpLocked)}%</b>${r.top10 != null ? ` · 10 המחזיקים הגדולים <b class="n">${esc(r.top10)}%</b>` : ''}</p>
       <p>${r.flags.map(f => `<span class="tag warn">${esc(f)}</span>`).join(' ') || '<span class="mute">אין אזהרות</span>'}</p>` : '<p class="mute">עוד לא נבדק. נבדק בתוך כמה סריקות מהגילוי.</p>'}
+    <h3>מי קונה</h3>
+    ${t.w ? `<div class="grid4">
+      <div class="cell"><b class="n">${t.w.ub}</b><span>קונים שונים</span></div>
+      <div class="cell"><b class="n">${t.w.us}</b><span>מוכרים שונים</span></div>
+      <div class="cell"><b class="n">${t.w.top}%</b><span>הקונה הגדול מנפח הקנייה</span></div>
+      <div class="cell"><b class="n ${t.w.sm ? 'up' : ''}">${t.w.sm}</b><span>ארנקים חכמים</span></div>
+      <div class="cell"><b class="n ${t.w.rg ? 'dn' : ''}">${t.w.rg}</b><span>קונים שהיו בראגים</span></div></div>
+      ${t.w.smw.length ? `<p>${t.w.smw.map(a => `<a class="tag good" style="text-decoration:none" href="${EXP[t.c]}${esc(a)}" target="_blank" rel="noopener">${esc(short(a))}</a>`).join(' ')}</p>` : ''}
+      <p class="note">מבוסס על 300 העסקאות האחרונות, בגילוי ושוב אחרי שעה. ${nn(t.w.dumped)} מהקונים כבר מכרו.</p>` : '<p class="mute">עוד לא נבדק. נבדק בסריקה הבאה.</p>'}
+    <h3>X</h3>
+    ${t.xs?.length ? `<p>${t.xs.map((x, i) => `<span class="tag">${['בגילוי', 'אחרי שעה', 'אחרי 6 שעות', 'אחרי יום'][i] || ''}: ${nn(x.n + (x.more ? '+' : ''))} פוסטים · ${nn(usd(x.fol).slice(1))} עוקבים</span>`).join(' ')}</p>
+      ${(t.xtop || []).map(x => `<a href="https://x.com/${esc(x.u)}/status/${esc(x.id)}" target="_blank" rel="noopener" style="display:block;color:inherit;text-decoration:none;background:var(--p1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0"><b>@${esc(x.u)}</b> <span class="mute n">${usd(x.f).slice(1)} עוקבים · ♥ ${x.l} · ↻ ${x.r}</span><br><span dir="auto">${esc(x.txt)}</span></a>`).join('')}`
+      : `<p class="mute">${S?.xOn ? 'לא נמצאו פוסטים שמזכירים את הכתובת.' : 'מעקב X כבוי. מופעל ברגע שמוסיפים מפתח של TwitterAPI.io.'}</p>`}
     <h3>איך הוא נמצא</h3>
     <p>${(t.src || []).map(s => `<span class="tag">${esc(srcN[s] || s)}</span>`).join(' ')} ${t.soc?.tw ? '<span class="tag">טוויטר</span>' : ''} ${t.soc?.tg ? '<span class="tag">טלגרם</span>' : ''} ${t.soc?.web ? '<span class="tag">אתר</span>' : ''}</p>
     <div class="links"><a href="https://dexscreener.com/${esc(t.c)}/${esc(t.a)}" target="_blank" rel="noopener">DexScreener</a>${t.c === 'solana' ? `<a class="o" href="https://rugcheck.xyz/tokens/${esc(t.a)}" target="_blank" rel="noopener">RugCheck</a><a class="o" href="https://solscan.io/token/${esc(t.a)}" target="_blank" rel="noopener">Solscan</a>` : `<a class="o" href="https://gopluslabs.io/token-security/${t.c === 'base' ? 8453 : 1}/${esc(t.a)}" target="_blank" rel="noopener">GoPlus</a>`}</div>
@@ -501,13 +561,14 @@ async function open(k) {
 }
 
 // ---------- routing & events ----------
-const VIEWS = ['radar', 'map', 'patterns', 'history', 'about'];
+const VIEWS = ['radar', 'map', 'wallets', 'patterns', 'history', 'about'];
 function route() {
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'radar';
   for (const x of VIEWS) { $('v-' + x).hidden = x !== v; x === v ? $('nav-' + x).setAttribute('aria-current', 'page') : $('nav-' + x).removeAttribute('aria-current'); }
   $('v-radar-hero').hidden = $('v-radar-strips').hidden = v !== 'radar';
   $('bar').hidden = !['radar', 'map', 'history'].includes(v);
   if (v === 'radar') { radar(); strips(); renderList(); }
+  if (v === 'wallets') renderWallets();
   if (v === 'map') bubbles(); if (v === 'patterns') renderPatterns(); if (v === 'history') renderHistory();
 }
 $('chains').innerHTML = Object.entries(CH).map(([k, c]) => `<button class="chip" data-c="${k}" aria-pressed="${st.chains.includes(k)}">${c.n}</button>`).join(' ');
@@ -521,6 +582,7 @@ for (const id of ['safe', 'soc', 'alive']) $(id).addEventListener('click', () =>
 $('more').addEventListener('click', () => { shown += 80; renderList(); });
 $('hmore').addEventListener('click', () => { hshown += 80; renderHistory(); });
 $('feat').addEventListener('change', renderPatterns);
+for (const k of ['smart', 'rug']) $('wt-' + k).addEventListener('click', () => { wtab = k; $('wt-smart').setAttribute('aria-pressed', k === 'smart'); $('wt-rug').setAttribute('aria-pressed', k === 'rug'); renderWallets(); });
 document.addEventListener('click', e => {
   const th = e.target.closest('th[data-s]'); if (th) { st.sort = th.dataset.s; $('sort').value = st.sort; rerender(); return; }
   const el = e.target.closest('[data-k]'); if (el && !el.closest('dialog')) open(el.dataset.k);
@@ -530,7 +592,7 @@ $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) $('dlg').cl
 addEventListener('hashchange', route);
 
 async function refresh() {
-  try { S = await load('summary.json'); kpis(); tape(); route(); }
+  try { S = await load('summary.json'); W = null; kpis(); tape(); route(); }
   catch { $('upd').textContent = 'אין עדיין נתונים'; $('tbl').innerHTML = '<p class="empty">הסורק עוד לא רץ בפעם הראשונה. הנתונים יופיעו כאן תוך כ-15 דקות.</p>'; route(); }
 }
 refresh(); setInterval(refresh, 3 * 60e3);
