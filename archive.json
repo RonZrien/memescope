@@ -1,0 +1,1 @@
+{"updated":1797064168,"started":1797004978,"runs":4,"cfg":{"trackDays":30,"minLiq":3000,"maxAgeHours":72,"maxNewPerRun":150,"maxTracked":8000,"deadLiq":800,"deadHours":6,"fastHours":24,"riskChecksPerRun":45,"candleChecksPerRun":15,"walletChecksPerRun":20,"earlyBuyers":30,"smartMinResolved":3,"smartMinWinRate":0.5,"botTokens":150,"xChecksPerRun":40,"winMultiple":2},"tokens":[]}
